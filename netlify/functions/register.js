@@ -214,6 +214,23 @@ exports.handler = async (event) => {
     return { statusCode: 400, headers, body: JSON.stringify({ error: "Invalid JSON" }) };
   }
 
+  const listings = data?.requirements !== undefined;
+  let note;
+  if (listings) {
+    const choices = [["East Midlands","East of England","London","North East","North West","Scotland","South East","South West","Wales","West Midlands","Yorkshire and the Humber"],["Buy to Let","Development Opportunity","HMO","Housing Association","Portfolio","Serviced Accommodation","Supported Living"],["Apartment","Apartment Block","Bungalow","Detached House","Mixed Commercial and Residential","Portfolio","Semi-Commercial","Semi-Detached House","Terraced House"],["Up to £125,000","£125,000 to £250,000","£250,000 to £500,000","£500,000 to £1,000,000","£1,000,000 to £5,000,000","£5,000,000+"]];
+    const values = data.requirements;
+    if (!Array.isArray(values) || values.length !== 4 || values.some((v,i) =>
+      !Array.isArray(v) || v.length > (i===3 ? 1 : choices[i].length) ||
+      v.some(x=>!choices[i].includes(x)))) {
+      return {statusCode:400,headers,body:JSON.stringify({error:"Please review your preferences."})};
+    }
+    data.source = data.utmSource = "listings.propertykickstart.co.uk";
+    data.propertyCode = "";
+    note = {object:"block",type:"paragraph",paragraph:{rich_text:[{type:"text",text:{content:
+      data.source+" · "+new Date().toISOString()+"\n"+
+      ["Region","Strategy","Property type","Purchase price"].map((k,i)=>k+": "+(values[i].join(", ")||"Any")).join("\n")
+    }}]}};
+  }
   const firstName = String(data.firstName || "").trim();
   const lastName = String(data.lastName || "").trim();
   const email = String(data.email || "").trim().toLowerCase();
@@ -267,6 +284,9 @@ exports.handler = async (event) => {
     } catch (_) {
       // The landing-page URL is attribution data only; it is never a redirect target.
     }
+  }
+  if (listings && (process.env.CONTEXT !== "production" || process.env.LISTINGS_ENABLED !== "true")) {
+    return {statusCode:200,headers,body:JSON.stringify({preview:true})};
   }
   if (!process.env.NOTION_TOKEN) {
     console.error("Missing required NOTION_TOKEN env var");
@@ -392,17 +412,26 @@ exports.handler = async (event) => {
     // Strip undefined keys (Notion API rejects undefined values)
     Object.keys(properties).forEach((k) => properties[k] === undefined && delete properties[k]);
 
-    if (existing) {
+    if (existing && listings) {
+      await notionRequest(`/blocks/${existing.id}/children`, notionToken, {
+        method:"PATCH", body:JSON.stringify({children:[note]})
+      });
+      for (const key of Object.keys(properties)) {
+        if (!marketingConsent || !["Consent Given","Brevo Contact Synced"].includes(key)) delete properties[key];
+      }
+    }
+    if (existing && Object.keys(properties).length) {
       await notionRequest(`/pages/${existing.id}`, notionToken, {
         method: "PATCH",
         body: JSON.stringify({ properties }),
       });
-    } else {
+    } else if (!existing) {
       properties["Status"] = { select: { name: "Warm Lead" } };
       await notionRequest(`/pages`, notionToken, {
         method: "POST",
         body: JSON.stringify({
           parent: { data_source_id: INVESTORS_DATA_SOURCE_ID },
+          ...(listings ? {children:[note]} : {}),
           properties,
         }),
       });
@@ -413,7 +442,7 @@ exports.handler = async (event) => {
   }
 
   // If both systems failed, tell the user something went wrong.
-  if (!brevoSynced && notionError) {
+  if ((listings || !brevoSynced) && notionError) {
     return {
       statusCode: 502,
       headers,

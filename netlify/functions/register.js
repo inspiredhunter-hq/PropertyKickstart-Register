@@ -227,12 +227,12 @@ exports.handler = async (event) => {
     }
     const [regions, strategies, types, prices] = values;
     const codes = ["EM","EE","London","NE","NW","Scotland","SE","SW","Wales","WM","YH"];
-    const bands = ["Up to £125000","£125000 - £250000","£250000 - £500000","£500000 - £1000000","£1000000 - £5000000"];
+    const bands = ["Up to £125000","£125000 - £250000","£250000 - £500000","£500000 - £1000000","£1000000 - £5000000","£5000000+"];
     const multi = (field, items) => {
       if (items.length) preferences[field] = {multi_select:[...new Set(items)].map(name=>({name}))};
     };
     multi("Preferred Region", regions.map(x=>codes[choices[0].indexOf(x)]));
-    multi("Preferred Strategy", strategies.filter(x=>x!=="Supported Living"));
+    multi("Preferred Strategy", strategies);
     multi("Preferred Property Type",types.map(x=>x==="Semi-Commercial"?"Semi Commercial":x==="Mixed Commercial and Residential"?"Mixed commercial and residential":x));
     const band = bands[choices[3].indexOf(prices[0])];
     if (band) preferences["Preferred Price Range"]={select:{name:band}};

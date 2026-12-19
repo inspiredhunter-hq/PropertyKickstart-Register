@@ -358,7 +358,7 @@ exports.handler = async (event) => {
   // Step 2: upsert Brevo contact
   let brevoSynced = false;
   let brevoError = null;
-  if (marketingConsent && process.env.PK_Register_Brevo_Key) {
+  if (!listings && marketingConsent && process.env.PK_Register_Brevo_Key) {
     try {
       await upsertBrevoContact(process.env.PK_Register_Brevo_Key, {
         email,
@@ -380,7 +380,7 @@ exports.handler = async (event) => {
       console.error("Brevo sync failed");
       brevoError = err.message;
     }
-  } else if (marketingConsent) {
+  } else if (!listings && marketingConsent) {
     // A marketing integration issue must never block the requested property
     // redirect or general registration. The consent choice is still recorded.
     console.error("Brevo opt-in sync skipped because PK_Register_Brevo_Key is missing");
@@ -393,6 +393,13 @@ exports.handler = async (event) => {
   try {
     // Find-or-update by email rather than always creating a new investor row.
     const existing = await findInvestorByEmail(notionToken, email);
+    if(listings){
+      if(existing){
+        const result=await require('./lib/listings').verifyUpdate(event,email,[data.requirements,marketingConsent,firstName,lastName,mobile],String(data.verificationCode||'').trim());
+        if(result)return {statusCode:200,headers,body:JSON.stringify(result)};
+      }
+      note.paragraph.rich_text[0].text.content+='\nSaturday Supplement: '+(marketingConsent?'double opt-in requested (not proof of subscription)':'not requested');
+    }
     const properties = {
       "Full Name": { title: [{ text: { content: [firstName, lastName].join(" ") } }] },
       "First Name": { rich_text: [{ text: { content: firstName } }] },
@@ -409,7 +416,7 @@ exports.handler = async (event) => {
       "Property URL at Submission": propertyUrl ? { url: propertyUrl } : undefined,
       "Redirected To": redirectTo ? { url: redirectTo } : undefined,
       "Registration Type": { select: { name: registrationType } },
-      "Consent Given": { checkbox: marketingConsent },
+      "Consent Given": { checkbox: !listings && marketingConsent },
       "Submitted At": { date: { start: new Date().toISOString() } },
       "Brevo Contact Synced": { checkbox: brevoSynced },
     };
@@ -435,7 +442,7 @@ exports.handler = async (event) => {
         method:"PATCH", body:JSON.stringify({children:[previous,note]})
       });
       for (const key of Object.keys(properties)) {
-        if (!marketingConsent || !["Consent Given","Brevo Contact Synced"].includes(key)) delete properties[key];
+        delete properties[key];
       }
     }
     // Only explicitly chosen filters replace previous values.
@@ -472,11 +479,18 @@ exports.handler = async (event) => {
     };
   }
 
+  let newsletter;
+  if(listings && marketingConsent){
+    try{
+      await require('./lib/listings').startSubscription(email);
+      newsletter='requested';
+    }catch{newsletter='unavailable';}
+  }
   return {
     statusCode: 200,
     headers,
     body: JSON.stringify({
-      success: true,
+      success: true, newsletter,
       redirectTo, // null if no live property resolved
       isLive,
       registrationType,

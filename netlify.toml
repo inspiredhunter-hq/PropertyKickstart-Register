@@ -4,3 +4,10 @@
 
 [functions]
   node_bundler = "esbuild"
+
+# Only the listings hostname should serve this form at its root.
+[[redirects]]
+  from = "https://listings.propertykickstart.co.uk/"
+  to = "/listings/index.html"
+  status = 200
+  force = true

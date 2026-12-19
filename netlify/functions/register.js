@@ -298,7 +298,7 @@ exports.handler = async (event) => {
     }
   }
   if(listings && !event.store)return {statusCode:400,headers,body:JSON.stringify({error:'Please reload the listings form.'})};
-  if (listings && (process.env.CONTEXT !== "production" || process.env.LISTINGS_ENABLED !== "true")) {
+  if (listings && (event.live !== true || process.env.LISTINGS_ENABLED !== "true")) {
     return {statusCode:200,headers,body:JSON.stringify({preview:true})};
   }
   if (!process.env.NOTION_TOKEN) {

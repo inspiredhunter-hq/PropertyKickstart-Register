@@ -16,9 +16,16 @@
 <script>
 const choices=[["East Midlands","East of England","London","North East","North West","Scotland","South East","South West","Wales","West Midlands","Yorkshire and the Humber"],["Buy to Let","Development Opportunity","HMO","Housing Association","Portfolio","Serviced Accommodation","Supported Living"],["Apartment","Apartment Block","Bungalow","Detached House","Mixed Commercial and Residential","Portfolio","Semi-Commercial","Semi-Detached House","Terraced House"],["Up to £125,000","£125,000 to £250,000","£250,000 to £500,000","£500,000 to £1,000,000","£1,000,000 to £5,000,000","£5,000,000+"]];
 const $=id=>document.getElementById(id), defaults=['All regions','Any strategy','All types','Any price'];
-let phase='visit',requirements;
+let phase='visit',requirements,busy=false;
+const sent=new Set();
+function focusStep(id){
+ const heading=$(id).querySelector('h2');
+ heading.tabIndex=-1;heading.focus();scrollTo(0,0)
+}
 if(location.hostname.endsWith('.netlify.app')) $('notice').textContent='Preview only · Use sample details. No registration will be saved.';
 function track(event){
+ if(sent.has(event))return;
+ sent.add(event);
  try { navigator.sendBeacon('/.netlify/functions/listings-event',event) } catch {}
 }
 track(phase);
@@ -27,7 +34,7 @@ choices.forEach((list,i)=>{
  const name=['Region','Investment strategy','Property type','Purchase price'][i];
  $('fields').insertAdjacentHTML('beforeend','<div class="field" id="label'+i+'">'+name+'</div>'+(i===3?
  '<select aria-labelledby="label3" id="price"><option value="">Any price</option>'+list.map(x=>'<option>'+x+'</option>').join('')+'</select>':
- '<details name="options"><summary aria-describedby="label'+i+'">'+defaults[i]+'</summary><div>'+list.map(x=>'<label><input type="checkbox" value="'+x+'"> '+x+'</label>').join('')+'</div></details>'));
+ '<details name="options"><summary aria-labelledby="label'+i+' summary'+i+'" id="summary'+i+'">'+defaults[i]+'</summary><div>'+list.map(x=>'<label><input type="checkbox" value="'+x+'"> '+x+'</label>').join('')+'</div></details>'));
 });
 function read(){
  requirements=Array.from(document.querySelectorAll('details'),(d,i)=>{
@@ -36,17 +43,17 @@ function read(){
  requirements.push([$ ('price').value].filter(Boolean));
 }
 $('fields').onchange=()=>{read();if(phase==='visit')track(phase='started')};
-$('next').onclick=()=>{read();$('review').textContent=requirements.map((v,i)=>v.join(', ')||defaults[i]).join('\n');$('one').hidden=true;$('two').hidden=false;scrollTo(0,0);track(phase='contact')};
-$('edit').onclick=()=>{$('two').hidden=true;$('one').hidden=false;phase='started'};
+$('next').onclick=()=>{read();$('review').textContent=requirements.map((v,i)=>v.join(', ')||defaults[i]).join('\n');$('one').hidden=true;$('two').hidden=false;focusStep('two');track('started');track(phase='contact')};
+$('edit').onclick=e=>{e.preventDefault();if(busy)return;$('two').hidden=true;$('one').hidden=false;focusStep('one');phase='started'};
 document.querySelector('form').onsubmit=async e=>{
- e.preventDefault();$('send').disabled=true;$('error').textContent='';
+ e.preventDefault();if(busy||!$('done').hidden)return;busy=true;$('send').disabled=true;$('error').textContent='';
  const [firstName,...rest]=$('person').value.trim().split(/\s+/);
  try{
  const r=await fetch('/.netlify/functions/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({firstName,lastName:rest.join(' '),email:$('email').value,mobile:$('mobile').value,marketingConsent:$('news').checked,requirements,landingPageUrl:location.origin+location.pathname})});
  const data=await r.json();
  if(!r.ok||!(data.success||data.preview)){$('error').textContent=data.error||'Please try again.';return}
  track(phase=data.preview?'preview_complete':'registered');
- $('two').hidden=true;$('done').hidden=false;$('done').innerHTML=data.preview?'<h2>Preview complete</h2>Your details passed validation. No registration was saved.':'<h2>Thank you. You’re registered!</h2>We’ll let you know when matching properties become available.';scrollTo(0,0)
- }catch{$('error').textContent='Please check your connection and try again.'}finally{$('send').disabled=false}
+ $('two').hidden=true;$('done').hidden=false;$('done').innerHTML=data.preview?'<h2>Preview complete</h2>Your details passed validation. No registration was saved.':'<h2>Thank you. You’re registered!</h2>We’ll let you know when matching properties become available.';focusStep('done')
+ }catch{$('error').textContent='Please check your connection and try again.'}finally{busy=false;$('send').disabled=false}
 };
 </script></html>

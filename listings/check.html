@@ -1,0 +1,19 @@
+<!doctype html><meta name="robots" content="noindex"><body><pre id="results"></pre><script>
+(async()=>{
+const out=x=>document.querySelector('pre').textContent+=x+'\n'
+for (const width of [320,390,430,1440]){
+const f=document.createElement('iframe');f.width=width;f.height=844;
+f.src='/listings/';await new Promise(res=>{f.onload=res;document.body.append(f)})
+const w=f.contentWindow,d=f.contentDocument,$=x=>d.getElementById(x),events=[];
+let count=0,ok=d.documentElement.scrollWidth<=width;
+w.navigator.sendBeacon=(url,event)=>events.push(event);
+w.fetch=async()=>{count++;return {ok:true,json:async()=>({success:true})}}
+$('next').click();$('edit').click();$('next').click();
+ok=ok&&d.activeElement===$('two').querySelector('h2')&&!$('news').checked&&d.documentElement.scrollWidth<=width
+$('person').value='QA Test';$('email').value='test@example.com';$('mobile').value='07700900123';
+$('send').click();$('send').click();d.querySelector('form').requestSubmit();
+await new Promise(r=>requestAnimationFrame(r))
+ok=ok&&count===1&&events.join(',')==='started,contact,registered'&&$('done').innerText.includes('matching properties')
+out(width+' '+(ok?'PASS':'FAIL')+' requests '+count+' events '+events.join(' '));f.remove()
+}
+})()</script>

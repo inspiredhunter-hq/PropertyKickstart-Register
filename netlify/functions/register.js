@@ -424,18 +424,22 @@ exports.handler = async (event) => {
     Object.keys(properties).forEach((k) => properties[k] === undefined && delete properties[k]);
 
     if (existing && listings) {
+      const prior = ["Preferred Region","Preferred Strategy","Preferred Property Type","Preferred Price Range"].map(key=>{
+        const field = existing.properties?.[key];
+        return key+": "+(field?.multi_select?.map(o=>o.name).join(", ") || field?.select?.name || "Any");
+      });
+      const previous = {object:"block",type:"paragraph",paragraph:{rich_text:[{type:"text",text:{
+        content:"Previous preferences before submission · "+new Date().toISOString()+"\n"+prior.join("\n")
+      }}]}};
       await notionRequest(`/blocks/${existing.id}/children`, notionToken, {
-        method:"PATCH", body:JSON.stringify({children:[note]})
+        method:"PATCH", body:JSON.stringify({children:[previous,note]})
       });
       for (const key of Object.keys(properties)) {
         if (!marketingConsent || !["Consent Given","Brevo Contact Synced"].includes(key)) delete properties[key];
       }
     }
-    // Preserve existing preferences on repeat submissions. The full request is dated in the page.
-    for (const [key,value] of Object.entries(preferences)) {
-      const old = existing?.properties?.[key];
-      if (!existing || (old && !old.select && !old.multi_select?.length)) properties[key]=value;
-    }
+    // Only explicitly chosen filters replace previous values.
+    Object.assign(properties, preferences);
     if (existing && Object.keys(properties).length) {
       await notionRequest(`/pages/${existing.id}`, notionToken, {
         method: "PATCH",

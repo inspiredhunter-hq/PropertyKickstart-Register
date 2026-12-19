@@ -10,7 +10,7 @@ exports.startSubscription=async email=>{
 };
 exports.verifyUpdate=async (event,email,values,code)=>{
   const {connectLambda,getStore}=require('@netlify/blobs');
-  connectLambda(event);
+  if(event)connectLambda(event);
   const store=getStore({name:'listings-confirmations',consistency:'strong'});
   const key=hash(email);
   const entry=await store.getWithMetadata(key,{type:'json'});

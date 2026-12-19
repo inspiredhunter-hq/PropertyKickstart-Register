@@ -8,12 +8,12 @@ const reply=body=>new Response(body,{headers:{'Cache-Control':'no-store'}})
 if(event.headers.host!=='deploy-preview-5--propertykickstart-register.netlify.app'||event.httpMethod!=='POST'||event.headers.origin!=='https://deploy-preview-5--propertykickstart-register.netlify.app')return new Response('Unavailable',{status:404})
 let store;try{store=event.store=getStore({name:'listings-qa-1131',consistency:'strong'})}catch(e){return reply(e.name)}
 const verify=qa.verifyUpdate
-const email='fixture1131c@example.invalid'
+const email='fixture1131d@example.invalid'
 const key=createHash('sha256').update(email).digest('hex')
 let pin
 const results=[]
 try{
- const reserve=await store.setJSON('only-once-03',{reserved:true},{onlyIfNew:true})
+ const reserve=await store.setJSON('only-once-04',{reserved:true},{onlyIfNew:true})
  if(!reserve.modified)return reply('Already tested')
  const run=async(code,values=['London'])=>verify(event,email,values,code,async(_,b)=>{pin=b.textContent.match(/[0-9]{8}/)[0]})
  const start=await run('')

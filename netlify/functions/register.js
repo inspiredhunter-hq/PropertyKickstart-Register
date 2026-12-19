@@ -297,6 +297,7 @@ exports.handler = async (event) => {
       // The landing-page URL is attribution data only; it is never a redirect target.
     }
   }
+  if(listings && !event.store)return {statusCode:400,headers,body:JSON.stringify({error:'Please reload the listings form.'})};
   if (listings && (process.env.CONTEXT !== "production" || process.env.LISTINGS_ENABLED !== "true")) {
     return {statusCode:200,headers,body:JSON.stringify({preview:true})};
   }

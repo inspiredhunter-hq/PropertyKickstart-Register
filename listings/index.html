@@ -57,7 +57,7 @@ document.querySelector('form').onsubmit=async e=>{
  e.preventDefault();if(busy||!$('done').hidden)return;busy=true;$('send').disabled=true;$('error').textContent='';
  const [firstName,...rest]=$('person').value.trim().split(/\s+/);
  try{
- const r=await fetch('/.netlify/functions/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verificationCode:$('code').value,firstName,lastName:rest.join(' '),email:$('email').value,mobile:$('mobile').value,marketingConsent:$('news').checked,requirements,landingPageUrl:location.origin+location.pathname})});
+ const r=await fetch('/.netlify/functions/listings-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verificationCode:$('code').value,firstName,lastName:rest.join(' '),email:$('email').value,mobile:$('mobile').value,marketingConsent:$('news').checked,requirements,landingPageUrl:location.origin+location.pathname})});
  const data=await r.json();
  if(data.verificationRequired){verify(true);$('error').textContent=data.error||'';return}
  if(!r.ok||!(data.success||data.preview)){$('error').textContent=data.error||'Please try again.';return}

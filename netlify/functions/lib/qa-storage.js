@@ -9,9 +9,7 @@ exports.startSubscription=async email=>{
   await brevo('contacts/doubleOptinConfirmation',{email,includeListIds:[25],templateId:11,redirectionUrl:'https://listings.propertykickstart.co.uk/listings/confirmed.html'});
 };
 exports.verifyUpdate=async (event,email,values,code,capture)=>{
-  const {connectLambda,getStore}=require('@netlify/blobs');
-  connectLambda(event);
-  const store=getStore({name:'listings-qa-1131'});
+  const store=event.store;
   const key=hash(email);
   const entry=await store.getWithMetadata(key,{type:'json'});
   const old=entry?.data,now=Date.now();

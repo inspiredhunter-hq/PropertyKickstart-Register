@@ -1,2 +1,0 @@
-const fs=require("fs")
-fetch('https://api.brevo.com/v3/smtp/templates/11',{headers:{'api-key':process.env.PK_Register_Brevo_Key}}).then(r=>r.json()).then(t=>fs.writeFileSync('listings/readiness.json',JSON.stringify({name:t.name,subject:t.subject,copy:(t.htmlContent||'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,500)})))

@@ -11,6 +11,3 @@
   to = "/listings/index.html"
   status = 200
   force = true
-
-[context.deploy-preview]
-  command = "node delivery.cjs"

@@ -214,6 +214,35 @@ exports.handler = async (event) => {
     return { statusCode: 400, headers, body: JSON.stringify({ error: "Invalid JSON" }) };
   }
 
+  const listings = data?.requirements !== undefined;
+  let note;
+  const preferences = {};
+  if (listings) {
+    const choices = [["East Midlands","East of England","London","North East","North West","Scotland","South East","South West","Wales","West Midlands","Yorkshire and the Humber"],["Buy to Let","Development Opportunity","HMO","Housing Association","Portfolio","Serviced Accommodation","Supported Living"],["Apartment","Apartment Block","Bungalow","Detached House","Mixed Commercial and Residential","Portfolio","Semi-Commercial","Semi-Detached House","Terraced House"],["Up to £125,000","£125,000 to £250,000","£250,000 to £500,000","£500,000 to £1,000,000","£1,000,000 to £5,000,000","£5,000,000+"]];
+    const values = data.requirements;
+    if (!Array.isArray(values) || values.length !== 4 || values.some((v,i) =>
+      !Array.isArray(v) || v.length > (i===3 ? 1 : choices[i].length) ||
+      v.some(x=>!choices[i].includes(x)))) {
+      return {statusCode:400,headers,body:JSON.stringify({error:"Please review your preferences."})};
+    }
+    const [regions, strategies, types, prices] = values;
+    const codes = ["EM","EE","London","NE","NW","Scotland","SE","SW","Wales","WM","YH"];
+    const bands = ["Up to £125000","£125000 - £250000","£250000 - £500000","£500000 - £1000000","£1000000 - £5000000","£5000000+"];
+    const multi = (field, items) => {
+      preferences[field] = {multi_select:[...new Set(items)].map(name=>({name}))};
+    };
+    multi("Preferred Region", regions.map(x=>codes[choices[0].indexOf(x)]));
+    multi("Preferred Strategy", strategies);
+    multi("Preferred Property Type",types.map(x=>x==="Semi-Commercial"?"Semi Commercial":x==="Mixed Commercial and Residential"?"Mixed commercial and residential":x));
+    const band = bands[choices[3].indexOf(prices[0])];
+    preferences["Preferred Price Range"]={select:band?{name:band}:null};
+    data.source = data.utmSource = "listings.propertykickstart.co.uk";
+    data.propertyCode = "";
+    note = {object:"block",type:"paragraph",paragraph:{rich_text:[{type:"text",text:{content:
+      data.source+" · "+new Date().toISOString()+"\n"+
+      ["Region","Strategy","Property type","Purchase price"].map((k,i)=>k+": "+(values[i].join(", ")||"Any")).join("\n")
+    }}]}};
+  }
   const firstName = String(data.firstName || "").trim();
   const lastName = String(data.lastName || "").trim();
   const email = String(data.email || "").trim().toLowerCase();
@@ -229,6 +258,9 @@ exports.handler = async (event) => {
   const utmCampaign = String(data.utmCampaign || "").trim();
   const landingPageUrl = String(data.landingPageUrl || "").trim();
 
+  if(listings && (email.length>254 || mobileInput.length>32 || firstName.length+lastName.length>119 || data.companyWebsite)){
+    return {statusCode:400,headers,body:JSON.stringify({error:'Please check your contact details.'})};
+  }
   if (!firstName || !lastName || !email || !mobileInput) {
     return {
       statusCode: 400,
@@ -268,11 +300,26 @@ exports.handler = async (event) => {
       // The landing-page URL is attribution data only; it is never a redirect target.
     }
   }
+  if(listings && !event.listingsRoute)return {statusCode:400,headers,body:JSON.stringify({error:'Please reload the listings form.'})};
+  if (listings && (event.live !== true || process.env.LISTINGS_ENABLED !== "true")) {
+    return {statusCode:200,headers,body:JSON.stringify({preview:true})};
+  }
   if (!process.env.NOTION_TOKEN) {
     console.error("Missing required NOTION_TOKEN env var");
     return { statusCode: 500, headers, body: JSON.stringify({ error: "Server misconfigured" }) };
   }
 
+  let verified;
+  if(listings){
+    try {
+      verified=await require('./lib/listings').verifyUpdate(event.store,email,
+        [data.requirements,marketingConsent,firstName,lastName,mobile],String(data.verificationCode||'').trim());
+    } catch {
+      return {statusCode:503,headers,body:JSON.stringify({error:'Verification is temporarily unavailable. Please try again.'})};
+    }
+    if(verified.deliveryFailed)return {statusCode:502,headers,body:JSON.stringify({error:'We couldn’t send your code. Please request another one.'})};
+    if(verified.verificationRequired)return {statusCode:200,headers,body:JSON.stringify(verified)};
+  }
   const notionToken = process.env.NOTION_TOKEN;
 
   // Step 1: resolve property if a code was given
@@ -326,18 +373,17 @@ exports.handler = async (event) => {
   // Step 2: upsert Brevo contact
   let brevoSynced = false;
   let brevoError = null;
-  if (marketingConsent && process.env.PK_Register_Brevo_Key) {
+  if (!listings && marketingConsent && process.env.PK_Register_Brevo_Key) {
     try {
       await upsertBrevoContact(process.env.PK_Register_Brevo_Key, {
         email,
         attributes: {
           FIRSTNAME: firstName,
           LASTNAME: lastName,
-          SMS: mobile,
+          ...(listings ? {} : { SMS: mobile }),
           EMAIL_CONSENT: true,
           OPT_IN: true,
-          PROPERTY_CODE: propertyCode,
-          PROPERTY_URL: propertyUrl || "",
+          ...(listings ? {} : {PROPERTY_CODE: propertyCode, PROPERTY_URL: propertyUrl || ""}),
           SOURCE_PLATFORM: source || "",
           CAMPAIGN_ID: campaign || "",
         },
@@ -346,10 +392,10 @@ exports.handler = async (event) => {
       });
       brevoSynced = true;
     } catch (err) {
-      console.error("Brevo sync failed:", err);
+      console.error("Brevo sync failed");
       brevoError = err.message;
     }
-  } else if (marketingConsent) {
+  } else if (!listings && marketingConsent) {
     // A marketing integration issue must never block the requested property
     // redirect or general registration. The consent choice is still recorded.
     console.error("Brevo opt-in sync skipped because PK_Register_Brevo_Key is missing");
@@ -362,6 +408,9 @@ exports.handler = async (event) => {
   try {
     // Find-or-update by email rather than always creating a new investor row.
     const existing = await findInvestorByEmail(notionToken, email);
+    if(listings){
+      note.paragraph.rich_text[0].text.content+='\nSaturday Supplement: '+(marketingConsent?'double opt-in requested (not proof of subscription)':'not requested');
+    }
     const properties = {
       "Full Name": { title: [{ text: { content: [firstName, lastName].join(" ") } }] },
       "First Name": { rich_text: [{ text: { content: firstName } }] },
@@ -378,7 +427,7 @@ exports.handler = async (event) => {
       "Property URL at Submission": propertyUrl ? { url: propertyUrl } : undefined,
       "Redirected To": redirectTo ? { url: redirectTo } : undefined,
       "Registration Type": { select: { name: registrationType } },
-      "Consent Given": { checkbox: marketingConsent },
+      "Consent Given": { checkbox: !listings && marketingConsent },
       "Submitted At": { date: { start: new Date().toISOString() } },
       "Brevo Contact Synced": { checkbox: brevoSynced },
     };
@@ -392,28 +441,56 @@ exports.handler = async (event) => {
     // Strip undefined keys (Notion API rejects undefined values)
     Object.keys(properties).forEach((k) => properties[k] === undefined && delete properties[k]);
 
-    if (existing) {
+    if (existing && listings) {
+      const prior = ["Preferred Region","Preferred Strategy","Preferred Property Type","Preferred Price Range"].map(key=>{
+        const field = existing.properties?.[key];
+        return key+": "+(field?.multi_select?.map(o=>o.name).join(", ") || field?.select?.name || "Any");
+      });
+      prior.unshift("Full Name: "+(getText(existing.properties?.["Full Name"])||"Not recorded"),
+        "Phone: "+(existing.properties?.Phone?.phone_number||"Not recorded"));
+      const previous = {object:"block",type:"paragraph",paragraph:{rich_text:[{type:"text",text:{
+        content:"Previous preferences before submission · "+new Date().toISOString()+"\n"+prior.join("\n")
+      }}]}};
+      if (verified.historyFor!==existing.id) {
+        await notionRequest(`/blocks/${existing.id}/children`, notionToken, {
+        method:"PATCH", body:JSON.stringify({children:[previous,note]})
+      });
+        verified.historySaved(existing.id);
+      }
+      const refresh=["Full Name","First Name","Last Name","Phone","Submitted At"];
+      for (const key of Object.keys(properties)) {
+        if(!refresh.includes(key))delete properties[key];
+      }
+    }
+    // All and Any explicitly remove earlier constraints.
+    Object.assign(properties, preferences);
+    if (existing && Object.keys(properties).length) {
       await notionRequest(`/pages/${existing.id}`, notionToken, {
         method: "PATCH",
         body: JSON.stringify({ properties }),
       });
-    } else {
+    } else if (!existing) {
       properties["Status"] = { select: { name: "Warm Lead" } };
       await notionRequest(`/pages`, notionToken, {
         method: "POST",
         body: JSON.stringify({
           parent: { data_source_id: INVESTORS_DATA_SOURCE_ID },
+          ...(listings ? {children:[note]} : {}),
           properties,
         }),
       });
     }
   } catch (err) {
-    console.error("Notion investor record failed:", err.status, err.message);
-    notionError = err.message;
+    console.error("Notion investor record failed:", err.status);
+    notionError = err.message || "Save failed";
   }
 
-  // If both systems failed, tell the user something went wrong.
-  if (!brevoSynced && notionError) {
+  if(verified){
+    try { await verified.finish(!notionError); }
+    catch { console.error("Verification state could not be finalised"); }
+  }
+  // A Listings submission requires a successful CRM save.
+  if ((listings || !brevoSynced) && notionError) {
     return {
       statusCode: 502,
       headers,
@@ -423,11 +500,18 @@ exports.handler = async (event) => {
     };
   }
 
+  let newsletter;
+  if(listings && marketingConsent){
+    try{
+      await require('./lib/listings').startSubscription(email);
+      newsletter='requested';
+    }catch{newsletter='unavailable';}
+  }
   return {
     statusCode: 200,
     headers,
     body: JSON.stringify({
-      success: true,
+      success: true, newsletter,
       redirectTo, // null if no live property resolved
       isLive,
       registrationType,
@@ -435,5 +519,6 @@ exports.handler = async (event) => {
     }),
   };
 };
+
 
 

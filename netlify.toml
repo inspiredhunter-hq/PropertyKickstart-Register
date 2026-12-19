@@ -4,3 +4,36 @@
 
 [functions]
   node_bundler = "esbuild"
+
+[[redirects]]
+  from = "https://register.propertykickstart.co.uk/listings"
+  to = "/"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "https://register.propertykickstart.co.uk/listings/*"
+  to = "/"
+  status = 302
+  force = true
+
+[[redirects]]
+  from = "https://listings.propertykickstart.co.uk/index.html"
+  to = "/listings/index.html"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "https://listings.propertykickstart.co.uk/"
+  to = "/listings/index.html"
+  status = 200
+  force = true
+
+# Unmatched paths use the static 404.html. No SPA fallback or function shadowing.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Frame-Options = "DENY"
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-yihPvyVN9rqG7G4eUYvnX648i/1fA294ifd+TePS+g4=' 'sha256-2PTSEhfQAM7pmJ2KzNa3en/DQEMpJ6KBq9G5eblaELk='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"

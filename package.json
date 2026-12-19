@@ -5,6 +5,8 @@
   "description": "Lead-capture registration page for register.propertykickstart.co.uk. Uses raw fetch against Notion's REST API (2025-09-03) rather than @notionhq/client, since the older SDK version cannot query multi-data-source databases (Property Deals Pipeline has more than one data source).",
   "scripts": {
     "test": "node --test"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^10.0.0"
   }
 }
-

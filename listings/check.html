@@ -1,0 +1,12 @@
+<!doctype html><meta name="robots" content="noindex"><body><pre id="report"></pre><script>
+(async()=>{
+for(const width of [320,375,390,430,1440]){
+const f=document.createElement('iframe');f.width=width;f.height=844;f.src='/listings/';await new Promise(resolve=>{f.onload=resolve;document.body.append(f)});
+const d=f.contentDocument, el=id=>d.getElementById(id), fits=()=>d.documentElement.scrollWidth<=width;
+let ok=fits();for(const box of d.querySelectorAll('details')){box.open=true;box.querySelector('input').click();[...box.querySelectorAll('input')].at(-1).click();ok=ok&&fits();box.open=false}
+el('price').selectedIndex=6;el('next').click();ok=ok&&fits()&&el('review').innerText.includes('Supported Living')&&el('review').innerText.includes('£5,000,000+');
+el('person').value='Sample Investor';el('edit').click();el('next').click();ok=ok&&el('person').value==='Sample Investor';
+document.getElementById('report').innerText+=width+' '+(ok?'PASS':'FAIL')+'\n';f.remove()
+}
+const r=await fetch('/.netlify/functions/listings-event',{method:'POST',body:'visit'});document.getElementById('report').innerText+='event '+r.status;
+})()</script>

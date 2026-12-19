@@ -216,6 +216,7 @@ exports.handler = async (event) => {
 
   const listings = data?.requirements !== undefined;
   let note;
+  const preferences = {};
   if (listings) {
     const choices = [["East Midlands","East of England","London","North East","North West","Scotland","South East","South West","Wales","West Midlands","Yorkshire and the Humber"],["Buy to Let","Development Opportunity","HMO","Housing Association","Portfolio","Serviced Accommodation","Supported Living"],["Apartment","Apartment Block","Bungalow","Detached House","Mixed Commercial and Residential","Portfolio","Semi-Commercial","Semi-Detached House","Terraced House"],["Up to £125,000","£125,000 to £250,000","£250,000 to £500,000","£500,000 to £1,000,000","£1,000,000 to £5,000,000","£5,000,000+"]];
     const values = data.requirements;
@@ -224,6 +225,17 @@ exports.handler = async (event) => {
       v.some(x=>!choices[i].includes(x)))) {
       return {statusCode:400,headers,body:JSON.stringify({error:"Please review your preferences."})};
     }
+    const [regions, strategies, types, prices] = values;
+    const codes = ["EM","EE","London","NE","NW","Scotland","SE","SW","Wales","WM","YH"];
+    const bands = ["Up to £125000","£125000 - £250000","£250000 - £500000","£500000 - £1000000","£1000000 - £5000000"];
+    const multi = (field, items) => {
+      if (items.length) preferences[field] = {multi_select:[...new Set(items)].map(name=>({name}))};
+    };
+    multi("Preferred Region", regions.map(x=>codes[choices[0].indexOf(x)]));
+    multi("Preferred Strategy", strategies.filter(x=>x!=="Supported Living"));
+    multi("Preferred Property Type",types.map(x=>x==="Semi-Commercial"?"Semi Commercial":x==="Mixed Commercial and Residential"?"Mixed commercial and residential":x));
+    const band = bands[choices[3].indexOf(prices[0])];
+    if (band) preferences["Preferred Price Range"]={select:{name:band}};
     data.source = data.utmSource = "listings.propertykickstart.co.uk";
     data.propertyCode = "";
     note = {object:"block",type:"paragraph",paragraph:{rich_text:[{type:"text",text:{content:
@@ -356,8 +368,7 @@ exports.handler = async (event) => {
           SMS: mobile,
           EMAIL_CONSENT: true,
           OPT_IN: true,
-          PROPERTY_CODE: propertyCode,
-          PROPERTY_URL: propertyUrl || "",
+          ...(listings ? {} : {PROPERTY_CODE: propertyCode, PROPERTY_URL: propertyUrl || ""}),
           SOURCE_PLATFORM: source || "",
           CAMPAIGN_ID: campaign || "",
         },
@@ -419,6 +430,11 @@ exports.handler = async (event) => {
       for (const key of Object.keys(properties)) {
         if (!marketingConsent || !["Consent Given","Brevo Contact Synced"].includes(key)) delete properties[key];
       }
+    }
+    // Preserve existing preferences on repeat submissions. The full request is dated in the page.
+    for (const [key,value] of Object.entries(preferences)) {
+      const old = existing?.properties?.[key];
+      if (!existing || (old && !old.select && !old.multi_select?.length)) properties[key]=value;
     }
     if (existing && Object.keys(properties).length) {
       await notionRequest(`/pages/${existing.id}`, notionToken, {

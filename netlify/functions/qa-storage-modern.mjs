@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {getStore} from '@netlify/blobs'
 import qa from './lib/qa-storage.js'
 export default async request=>{
@@ -5,7 +6,7 @@ const event={headers:{host:new URL(request.url).host,origin:request.headers.get(
 
 const reply=body=>new Response(body,{headers:{'Cache-Control':'no-store'}})
 if(event.headers.host!=='deploy-preview-5--propertykickstart-register.netlify.app'||event.httpMethod!=='POST'||event.headers.origin!=='https://deploy-preview-5--propertykickstart-register.netlify.app')return new Response('Unavailable',{status:404})
-const store=event.store=getStore({name:'listings-qa-1131',consistency:'strong'})
+let store;try{store=event.store=getStore({name:'listings-qa-1131',consistency:'strong'})}catch(e){return reply(e.name)}
 const verify=qa.verifyUpdate
 const email='fixture1131c@example.invalid'
 const key=createHash('sha256').update(email).digest('hex')

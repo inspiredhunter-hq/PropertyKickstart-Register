@@ -11,7 +11,7 @@ exports.startSubscription=async email=>{
 exports.verifyUpdate=async (event,email,values,code)=>{
   const {connectLambda,getStore}=require('@netlify/blobs');
   connectLambda(event);
-  const store=getStore({name:'listings-confirmations',consistency:'strong'});
+  const store=getStore({name:'listings-confirmations'});
   const key=hash(email);
   const entry=await store.getWithMetadata(key,{type:'json'});
   const old=entry?.data,now=Date.now();
@@ -26,7 +26,8 @@ exports.verifyUpdate=async (event,email,values,code)=>{
     await brevo('smtp/email',{sender:{id:3},to:[{email}],subject:'Confirm your Property Kickstart requirements',textContent:'Enter '+pin+' on the Property Kickstart form to update your requirements. This code expires in 10 minutes. If you did not request this change, ignore this email. This code does not subscribe you to a newsletter.'});
     return challenge('');
   }
-  if(!old||!old.proof||now-old.sent>=600000||old.tries>=5||old.fingerprint!==fingerprint)return challenge('Please request a new code.');
+  if(!old)return challenge("Please wait a few seconds and try the same code again.");
+  if(!old.proof||now-old.sent>=600000||old.tries>=5||old.fingerprint!==fingerprint)return challenge('Please request a new code.');
   if(hash(old.salt+code)!==old.proof){
     await put({...old,tries:old.tries+1});
     return challenge('Check your code or request a new one.');

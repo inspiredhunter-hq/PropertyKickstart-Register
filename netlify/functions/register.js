@@ -367,7 +367,7 @@ async function register(event,controlled) {
         attributes: {
           FIRSTNAME: firstName,
           LASTNAME: lastName,
-          SMS: mobile,
+          ...(listings ? {} : { SMS: mobile }),
           EMAIL_CONSENT: true,
           OPT_IN: true,
           ...(listings ? {} : {PROPERTY_CODE: propertyCode, PROPERTY_URL: propertyUrl || ""}),
@@ -379,7 +379,7 @@ async function register(event,controlled) {
       });
       brevoSynced = true;
     } catch (err) {
-      console.error("Brevo sync failed:", err);
+      console.error("Brevo sync failed");
       brevoError = err.message;
     }
   } else if (marketingConsent) {

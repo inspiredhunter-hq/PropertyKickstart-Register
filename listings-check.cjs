@@ -25,26 +25,26 @@ async function run(){
  report.push('registration '+r.statusCode+' '+(JSON.parse(r.body).success?'accepted':'incomplete'))
  return JSON.parse(r.body).success
  }
- if((await notion(a)).length||(await notion(b)).length)return report.push('existing test record, stopped')
- let ready=false
- if(mail){try{ready=!(await brevo(a))&&!(await brevo(b))}catch(e){report.push('mail preflight failed')}}
- if(!ready)report.push('mail unavailable or duplicate')
- if(!await send(a,false,[['East Midlands'],['HMO'],['Bungalow'],['Up to £125,000']]))return
- await delay(1800)
- const first=await notion(a)
- report.push('A records '+first.length)
- if(first.length!==1)return
- if(ready){
- report.push('A mail absent '+((await brevo(a))===null))
+ const rows=await notion(b)
+ if(rows.length!==1||rows[0].id.replaceAll('-','')!=='43b2aad7d30e8129b3aec07a19b44e7b')return report.push('wrong record')
+ const lists=await brevo(b)
+ report.push('opt-in '+(lists===null?'absent':lists.includes(8)?'member':'not on list'))
+ if(lists?.includes(8))return
+ const info=await fetch('https://api.brevo.com/v3/contacts/lists/8',{headers:{'api-key':env.PK_Register_Brevo_Key}})
+ report.push('list '+info.status)
+ if(!info.ok)return
+ const actualFetch=global.fetch
+ global.fetch=async (url,opt)=>{
+ const r=await actualFetch(url,opt)
+ if(url.startsWith('https://api.brevo.com/')&&opt.method==='POST'){
+ const j=await r.clone().json().catch(()=>({}))
+ report.push('response '+r.status+' '+String(j.code||'').replace(/[^a-z_]/gi,'').slice(0,32)+' '+['sms','email','list','attribute','ip address','phone'].filter(x=>String(j.message).toLowerCase().includes(x)).join(' '))
+ }
+ return r
+ }
  await send(b,true,[['North West'],['Supported Living'],['Terraced House'],['£5,000,000+']])
  await delay(1600)
- report.push('B records '+(await notion(b)).length,'B list 8 '+!!(await brevo(b))?.includes(8))
- }
- await send(a,false,[['London'],['Buy to Let'],['Apartment'],['£125,000 to £250,000']])
- await delay(1500)
- const repeat=await notion(a)
- report.push('A same single record '+(repeat.length===1&&repeat[0].id===first[0].id))
- if(ready)report.push('repeat mail absent '+((await brevo(a))===null))
+ report.push('B list 8 '+!!(await brevo(b))?.includes(8),'A mail absent '+((await brevo(a))===null))
 }
 run().catch(e=>report.push(/^(CRM|Mail) \d+$/.test(e.message)?e.message:'check failed')).finally(()=>{
  fs.writeFileSync('listings/qa-result.txt',report.join('\n'))

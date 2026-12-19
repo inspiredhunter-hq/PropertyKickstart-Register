@@ -200,9 +200,7 @@ async function upsertBrevoContact(apiKey, payload) {
   throw new Error(`Brevo create failed: ${res.status} ${JSON.stringify(body)}`);
 }
 
-exports.handler = event => register(event,false)
-exports.runControlled = event => register(event,true)
-async function register(event,controlled) {
+exports.handler = async (event) => {
   const headers = { "Content-Type": "application/json" };
 
   if (event.httpMethod !== "POST") {
@@ -299,7 +297,7 @@ async function register(event,controlled) {
       // The landing-page URL is attribution data only; it is never a redirect target.
     }
   }
-  if (listings && !controlled && (process.env.CONTEXT !== "production" || process.env.LISTINGS_ENABLED !== "true")) {
+  if (listings && (process.env.CONTEXT !== "production" || process.env.LISTINGS_ENABLED !== "true")) {
     return {statusCode:200,headers,body:JSON.stringify({preview:true})};
   }
   if (!process.env.NOTION_TOKEN) {

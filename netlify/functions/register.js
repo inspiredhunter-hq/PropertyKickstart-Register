@@ -229,13 +229,13 @@ exports.handler = async (event) => {
     const codes = ["EM","EE","London","NE","NW","Scotland","SE","SW","Wales","WM","YH"];
     const bands = ["Up to £125000","£125000 - £250000","£250000 - £500000","£500000 - £1000000","£1000000 - £5000000","£5000000+"];
     const multi = (field, items) => {
-      if (items.length) preferences[field] = {multi_select:[...new Set(items)].map(name=>({name}))};
+      preferences[field] = {multi_select:[...new Set(items)].map(name=>({name}))};
     };
     multi("Preferred Region", regions.map(x=>codes[choices[0].indexOf(x)]));
     multi("Preferred Strategy", strategies);
     multi("Preferred Property Type",types.map(x=>x==="Semi-Commercial"?"Semi Commercial":x==="Mixed Commercial and Residential"?"Mixed commercial and residential":x));
     const band = bands[choices[3].indexOf(prices[0])];
-    if (band) preferences["Preferred Price Range"]={select:{name:band}};
+    preferences["Preferred Price Range"]={select:band?{name:band}:null};
     data.source = data.utmSource = "listings.propertykickstart.co.uk";
     data.propertyCode = "";
     note = {object:"block",type:"paragraph",paragraph:{rich_text:[{type:"text",text:{content:
@@ -258,6 +258,9 @@ exports.handler = async (event) => {
   const utmCampaign = String(data.utmCampaign || "").trim();
   const landingPageUrl = String(data.landingPageUrl || "").trim();
 
+  if(listings && (email.length>254 || mobileInput.length>32 || firstName.length+lastName.length>119 || data.companyWebsite)){
+    return {statusCode:400,headers,body:JSON.stringify({error:'Please check your contact details.'})};
+  }
   if (!firstName || !lastName || !email || !mobileInput) {
     return {
       statusCode: 400,
@@ -297,7 +300,7 @@ exports.handler = async (event) => {
       // The landing-page URL is attribution data only; it is never a redirect target.
     }
   }
-  if(listings && !event.store)return {statusCode:400,headers,body:JSON.stringify({error:'Please reload the listings form.'})};
+  if(listings && !event.listingsRoute)return {statusCode:400,headers,body:JSON.stringify({error:'Please reload the listings form.'})};
   if (listings && (event.live !== true || process.env.LISTINGS_ENABLED !== "true")) {
     return {statusCode:200,headers,body:JSON.stringify({preview:true})};
   }
@@ -306,6 +309,17 @@ exports.handler = async (event) => {
     return { statusCode: 500, headers, body: JSON.stringify({ error: "Server misconfigured" }) };
   }
 
+  let verified;
+  if(listings){
+    try {
+      verified=await require('./lib/listings').verifyUpdate(event.store,email,
+        [data.requirements,marketingConsent,firstName,lastName,mobile],String(data.verificationCode||'').trim());
+    } catch {
+      return {statusCode:503,headers,body:JSON.stringify({error:'Verification is temporarily unavailable. Please try again.'})};
+    }
+    if(verified.deliveryFailed)return {statusCode:502,headers,body:JSON.stringify({error:'We couldn’t send your code. Please request another one.'})};
+    if(verified.verificationRequired)return {statusCode:200,headers,body:JSON.stringify(verified)};
+  }
   const notionToken = process.env.NOTION_TOKEN;
 
   // Step 1: resolve property if a code was given
@@ -395,10 +409,6 @@ exports.handler = async (event) => {
     // Find-or-update by email rather than always creating a new investor row.
     const existing = await findInvestorByEmail(notionToken, email);
     if(listings){
-      if(existing){
-        const result=await require('./lib/listings').verifyUpdate(event,email,[data.requirements,marketingConsent,firstName,lastName,mobile],String(data.verificationCode||'').trim());
-        if(result)return {statusCode:200,headers,body:JSON.stringify(result)};
-      }
       note.paragraph.rich_text[0].text.content+='\nSaturday Supplement: '+(marketingConsent?'double opt-in requested (not proof of subscription)':'not requested');
     }
     const properties = {
@@ -436,17 +446,23 @@ exports.handler = async (event) => {
         const field = existing.properties?.[key];
         return key+": "+(field?.multi_select?.map(o=>o.name).join(", ") || field?.select?.name || "Any");
       });
+      prior.unshift("Full Name: "+(getText(existing.properties?.["Full Name"])||"Not recorded"),
+        "Phone: "+(existing.properties?.Phone?.phone_number||"Not recorded"));
       const previous = {object:"block",type:"paragraph",paragraph:{rich_text:[{type:"text",text:{
         content:"Previous preferences before submission · "+new Date().toISOString()+"\n"+prior.join("\n")
       }}]}};
-      await notionRequest(`/blocks/${existing.id}/children`, notionToken, {
+      if (verified.historyFor!==existing.id) {
+        await notionRequest(`/blocks/${existing.id}/children`, notionToken, {
         method:"PATCH", body:JSON.stringify({children:[previous,note]})
       });
+        verified.historySaved(existing.id);
+      }
+      const refresh=["Full Name","First Name","Last Name","Phone","Submitted At"];
       for (const key of Object.keys(properties)) {
-        delete properties[key];
+        if(!refresh.includes(key))delete properties[key];
       }
     }
-    // Only explicitly chosen filters replace previous values.
+    // All and Any explicitly remove earlier constraints.
     Object.assign(properties, preferences);
     if (existing && Object.keys(properties).length) {
       await notionRequest(`/pages/${existing.id}`, notionToken, {
@@ -465,11 +481,15 @@ exports.handler = async (event) => {
       });
     }
   } catch (err) {
-    console.error("Notion investor record failed:", err.status, err.message);
-    notionError = err.message;
+    console.error("Notion investor record failed:", err.status);
+    notionError = err.message || "Save failed";
   }
 
-  // If both systems failed, tell the user something went wrong.
+  if(verified){
+    try { await verified.finish(!notionError); }
+    catch { console.error("Verification state could not be finalised"); }
+  }
+  // A Listings submission requires a successful CRM save.
   if ((listings || !brevoSynced) && notionError) {
     return {
       statusCode: 502,
@@ -499,5 +519,6 @@ exports.handler = async (event) => {
     }),
   };
 };
+
 
 

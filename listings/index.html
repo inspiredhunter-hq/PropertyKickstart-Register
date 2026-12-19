@@ -1,17 +1,20 @@
 <!doctype html><html lang="en-GB"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Off-market properties | Property Kickstart</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#edf2f6;color:#102b45;font:16px/1.4 Arial,sans-serif}main{max-width:540px;margin:auto;background:white;min-height:100vh}header{display:flex;align-items:center;padding:3px 6%;gap:10px;font:bold 21px/1 Arial;letter-spacing:.5px}header img{width:72px;height:auto;display:block;margin-left:-1.5px}h1{background:#102b45;color:white;position:relative;overflow:hidden;margin:0;padding:20px 6%;font:800 clamp(29px,9.5vw,36px)/1 Arial;letter-spacing:-1px}svg{position:absolute;right:0;bottom:0;width:36%}h1:after{content:'';display:block;width:66px;height:5px;background:coral;margin-top:12px}section{padding:5% 6%}b{color:#b44026;letter-spacing:1px;font-size:14px}h2{font-size:28px;line-height:1.08;margin:10px 0 20px;letter-spacing:-.7px}label,.field{display:block;font-weight:bold;font-size:14px;margin:12px 0 4px}button,input,select,summary{font:inherit;color:inherit;border:1.5px solid;border-radius:8px;background:white;width:100%;padding:11px;min-height:46px}select{min-width:0}summary,button,select{cursor:pointer;font-weight:bold}summary{list-style:none}summary::-webkit-details-marker{display:none}summary:after{content:"⌄";float:right}details[open] summary:after{content:"⌃"}details div{max-height:210px;overflow:auto;background:#f2f6fa}input[type=checkbox]{width:20px;height:20px;min-height:0;vertical-align:middle;accent-color:#12354f}details label,.check{padding:8px;margin:0;font-weight:400}button{margin:20px 0 0;color:white;background:#102b45;font-size:18px;padding:15px}button:disabled{opacity:.6}aside{background:#eaf3fc;padding:12px;border-radius:8px;white-space:pre-line}a{color:inherit}#edit{float:right}#error{color:#a62414}small{display:block;text-align:center;padding:8px} 
+.trap{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+details label,.check{display:flex;align-items:flex-start;gap:9px;line-height:1.45;overflow-wrap:anywhere}
+details label input[type=checkbox],.check input[type=checkbox]{flex:0 0 20px;margin:1px 0 0}
 </style>
 <main><header><img src="/listings/pk-icon.png" alt="">PROPERTY<br>KICKSTART</header>
 <h1>Off-market<br>properties<svg viewBox="0 0 160 130" fill="none" stroke="#b4cadb"><g id="house"><path d="M4 130V58L44 35 82 49V130M44 35V130M4 65L44 42 82 56M14 72L32 62V93L14 102ZM53 62L72 69V99L53 92ZM14 130V111L32 102V130M53 130V101L72 108V130"/></g><use href="#house" x="82" y="-25"/><path d="M86 105V130M126 105V130M135 105V130M154 105V130"/></svg></h1>
-<section id="one"><b>STEP 1 OF 2</b><h2>What are you looking for?</h2><div id="fields"></div><button id="next">Register my requirements</button></section>
+<section id="one"><b>STEP 1 OF 2</b><h2>What are you looking for?</h2><p>Leave a filter on All or Any to clear its previous setting. We’ll email you a code to confirm your details.</p><div id="fields"></div><button id="next">Register my requirements</button></section>
 <section hidden id="two"><b>STEP 2 OF 2</b><h2>Where should we send matching properties?</h2><aside><a href="#" id="edit">Edit</a><span id="review"></span></aside>
-<form><label for="person">Full name *</label><input id="person" autocomplete="name" required pattern=".*\S\s+\S.*" title="Enter your first and last name" maxlength="120">
-<label for="email">Email address *</label><input type="email" id="email" autocomplete="email" required>
-<label for="mobile">Mobile number *</label><input type="tel" id="mobile" autocomplete="tel" required>
+<form><label class="trap" aria-hidden="true">Company website<input type="text" id="companyWebsite" name="companyWebsite" autocomplete="off" tabindex="-1"></label><label for="person">Full name *</label><input id="person" autocomplete="name" required pattern=".*\S\s+\S.*" title="Enter your first and last name" maxlength="120">
+<label for="email">Email address *</label><input type="email" id="email" maxlength="254" autocomplete="email" required>
+<label for="mobile">Mobile number *</label><input type="tel" id="mobile" maxlength="32" autocomplete="tel" required>
 <label class="check"><input type="checkbox" id="news"> Email me the Saturday Supplement each week. I’ll confirm by email and can unsubscribe at any time.</label>
 <a href="https://privacy.propertykickstart.co.uk/" target="_blank" rel="noopener">Privacy notice</a>
-<div id="verify" hidden><label for="code">Enter the 8-digit code we emailed you</label><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}"><p>Your code expires in 10 minutes. Your saved requirements will only change after verification.</p><button type="button" id="again">Request a new code</button></div>
+<div id="verify" hidden><label for="code">Enter the 8-digit code we emailed you</label><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{8}"><p>Your code expires in 10 minutes. We’ll save your requirements after verification.</p><button type="button" id="again">Request a new code</button></div>
 <div role="alert" id="error"></div><button id="send">Submit my requirements</button></form></section>
 <section id="done" hidden role="status"></section><small id="notice"></small></main>
 <script>
@@ -48,7 +51,7 @@ $('next').onclick=()=>{read();$('review').textContent=requirements.map((v,i)=>v.
 $('edit').onclick=e=>{e.preventDefault();if(busy)return;verify(false);$('error').textContent='';$('two').hidden=true;$('one').hidden=false;focusStep('one');phase='started'};
 function verify(on){
  $('verify').hidden=!on;$('code').required=on;$('code').value='';
- $('send').textContent=on?'Verify and update requirements':'Submit my requirements';
+ $('send').textContent=on?'Verify and save requirements':'Submit my requirements';
  for(const id of ['person','email','mobile','news'])$(id).disabled=on;
  if(on)$('code').focus();
 }
@@ -57,12 +60,12 @@ document.querySelector('form').onsubmit=async e=>{
  e.preventDefault();if(busy||!$('done').hidden)return;busy=true;$('send').disabled=true;$('error').textContent='';
  const [firstName,...rest]=$('person').value.trim().split(/\s+/);
  try{
- const r=await fetch('/.netlify/functions/listings-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({verificationCode:$('code').value,firstName,lastName:rest.join(' '),email:$('email').value,mobile:$('mobile').value,marketingConsent:$('news').checked,requirements,landingPageUrl:location.origin+location.pathname})});
+ const r=await fetch('/.netlify/functions/listings-register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({companyWebsite:$('companyWebsite').value,verificationCode:$('code').value,firstName,lastName:rest.join(' '),email:$('email').value,mobile:$('mobile').value,marketingConsent:$('news').checked,requirements,landingPageUrl:location.origin+location.pathname})});
  const data=await r.json();
  if(data.verificationRequired){verify(true);$('error').textContent=data.error||'';return}
  if(!r.ok||!(data.success||data.preview)){$('error').textContent=data.error||'Please try again.';return}
  track(phase=data.preview?'preview_complete':'registered');
- $('two').hidden=true;$('done').hidden=false;$('done').innerHTML=data.preview?'<h2>Preview complete</h2>Your details passed validation. No registration was saved.':'<h2>Thank you. You’re registered!</h2>We’ll let you know when matching properties become available.';
+ $('two').hidden=true;$('done').hidden=false;$('done').innerHTML=data.preview?'<h2>Preview complete</h2>Your details passed validation. No code was sent and no registration was saved.':'<h2>Thank you. You’re registered!</h2>We’ll let you know when matching properties become available.';
  if(data.newsletter==='requested')$('done').append(' Check your inbox and confirm your Saturday Supplement subscription separately.');
  if(data.newsletter==='unavailable')$('done').append(' We couldn’t start your newsletter subscription. Your property requirements are saved.');
  focusStep('done')

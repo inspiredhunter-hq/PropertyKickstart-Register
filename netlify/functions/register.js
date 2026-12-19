@@ -298,7 +298,7 @@ exports.handler = async (event) => {
     }
   }
   if(listings && !event.store)return {statusCode:400,headers,body:JSON.stringify({error:'Please reload the listings form.'})};
-  if (listings && (process.env.CONTEXT !== "production" || process.env.LISTINGS_ENABLED !== "true")) {
+  if (listings && !event.qa1131 && (process.env.CONTEXT !== "production" || process.env.LISTINGS_ENABLED !== "true")) {
     return {statusCode:200,headers,body:JSON.stringify({preview:true})};
   }
   if (!process.env.NOTION_TOKEN) {
@@ -394,6 +394,7 @@ exports.handler = async (event) => {
   try {
     // Find-or-update by email rather than always creating a new investor row.
     const existing = await findInvestorByEmail(notionToken, email);
+    if(event.qa1131 && (existing?.id?.replaceAll('-','')!=='43b2aad7d30e818689b3ee4c0fc2449d'||email!=='hanna+listings1@propertykickstart.co.uk'||marketingConsent))throw Error('QA scope');
     if(listings){
       if(existing){
         const result=await require('./lib/listings').verifyUpdate(event,email,[data.requirements,marketingConsent,firstName,lastName,mobile],String(data.verificationCode||'').trim());
